@@ -1,0 +1,6 @@
+/node_modules
+
+.env
+
+kr_stocks_data.json
+db.json

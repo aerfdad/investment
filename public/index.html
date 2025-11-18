@@ -1,0 +1,1222 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>가상 미국주식 트레이더 — 실시간 모의투자</title>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-chart-financial@0.2.1/dist/chartjs-chart-financial.min.js"></script>
+  
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
+
+  <style>
+    :root{
+      --bg: #071028;
+      --card: #0b1220;
+      --muted: #94a3b8;
+      --accent: #7c3aed;
+      --green: #16a34a;
+      --red: #ef4444;
+      --glass: rgba(255,255,255,0.02);
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      font-family: Inter, "Segoe UI", Roboto, system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+      background: linear-gradient(180deg, #071028 0%, #071226 100%);
+      color:#e6eef8;
+      -webkit-font-smoothing:antialiased;
+      -moz-osx-font-smoothing:grayscale;
+      min-height:100vh;
+    }
+
+    header{
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      padding:14px 28px;
+      gap:12px;
+      border-bottom:1px solid rgba(255,255,255,0.02);
+      background: linear-gradient(180deg, rgba(255,255,255,0.01), transparent);
+    }
+    header h1{margin:0;font-size:1.05rem;display:flex;gap:10px;align-items:center}
+    header .brand-dot{width:10px;height:10px;border-radius:50%;background:linear-gradient(90deg,var(--accent),#06b6d4);box-shadow:0 6px 20px rgba(124,58,237,0.18)}
+
+    main{padding:20px;max-width:1180px;margin:0 auto;}
+
+    .dashboard{display:grid;grid-template-columns:1fr 360px;gap:20px;align-items:start}
+    .left-col{display:grid;grid-template-rows:auto 1fr;gap:18px}
+    .cards{display:flex;gap:14px}
+    .card{background:var(--card);padding:14px;border-radius:12px;box-shadow:0 8px 26px rgba(2,6,23,0.5);min-width:0}
+    .card h3{margin:0;font-size:0.85rem;color:var(--muted)}
+    .card .value{font-size:1.4rem;font-weight:800;margin-top:6px}
+    
+    .chart-tabs{display:flex;gap:10px;margin-bottom:12px}
+    .chart-tab{padding:8px 14px;border-radius:8px;border:1px solid rgba(255,255,255,0.08);color:var(--muted);cursor:pointer;font-size:0.9rem}
+    .chart-tab.active{background:var(--accent);color:white;border-color:var(--accent)}
+    .chart-container{height:260px}
+
+
+    .stocks-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
+    .stock{
+      background:linear-gradient(180deg, rgba(255,255,255,0.01), rgba(255,255,255,0.01));
+      padding:14px;border-radius:10px;border:1px solid rgba(255,255,255,0.02);
+      display:flex;flex-direction:column;gap:10px;transition:transform .18s, box-shadow .18s;
+      position:relative; 
+    }
+    .stock:hover{transform:translateY(-6px);box-shadow:0 18px 50px rgba(2,6,23,0.6)}
+    .head{display:flex;justify-content:space-between;align-items:center}
+    .symbol{font-size:1.13rem;font-weight:800;color:var(--accent); cursor:pointer;}
+    .price{font-size:1.2rem;font-weight:900}
+    .price.change-up{color:var(--green)}
+    .price.change-down{color:var(--red)}
+
+    .held{font-size:0.85rem;color:var(--muted)}
+    .trade-row{display:flex;gap:8px;align-items:center;margin-top:6px}
+    input[type="number"]{width:78px;padding:8px;border-radius:8px;border:none;background:var(--glass);color:inherit}
+    button.btn{padding:8px 12px;border-radius:8px;border:none;color:white;font-weight:800;cursor:pointer}
+    .btn-buy{background:linear-gradient(90deg,#10b981,#06b6d4)}
+    .btn-sell{background:linear-gradient(90deg,#ef4444,#fb7185)}
+    .btn-chart{background:rgba(255,255,255,0.04);color:var(--muted);font-weight:700}
+    
+    .quick-qty-row{display:flex;gap:4px;margin-top:8px;}
+    .quick-qty-btn{
+      flex:1;
+      padding:6px 4px;
+      font-size:0.75rem;
+      font-weight:600;
+      background:rgba(255,255,255,0.08);
+      color:var(--muted);
+      border:none;
+      border-radius:6px;
+      cursor:pointer;
+      transition:background 0.15s;
+    }
+    .quick-qty-btn:hover{background:rgba(255,255,255,0.15);}
+    
+    .btn-remove{
+      position:absolute;top:10px;right:10px;padding:4px 8px;border-radius:6px;
+      background:rgba(255,255,255,0.08);color:var(--muted);font-size:0.75rem;
+      border:none;cursor:pointer;opacity:0.6;transition:opacity 0.1s;
+    }
+    .btn-remove:hover{opacity:1}
+
+    .right-col{display:flex;flex-direction:column;gap:14px}
+    .transactions{max-height:300px;overflow:auto;padding:10px;background:var(--card);border-radius:10px}
+
+    .trade-tooltip{
+        position:absolute;
+        background:rgba(0,0,0,0.8);
+        color:white;
+        padding:6px 8px;
+        border-radius:6px;
+        font-size:0.75rem;
+        white-space:nowrap;
+        bottom:calc(100% + 5px);
+        left:50%;
+        transform:translateX(-50%);
+        opacity:0;
+        pointer-events:none;
+        transition:opacity 0.2s;
+        z-index:10;
+        border:1px solid rgba(255,255,255,0.1);
+    }
+    .trade-row > div{position:relative;}
+    .trade-row button:hover + .trade-tooltip{opacity:1}
+
+
+    .lookup-result{
+        background:var(--card);padding:14px;border-radius:10px;margin-top:10px;
+        border:1px solid rgba(124,58,237,0.3);
+    }
+    .lookup-result h4{margin:0 0 5px;font-size:1rem}
+
+    .modal{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(2,6,23,0.7);z-index:1000}
+    .modal.open{display:flex}
+    .modal-card{width:min(960px,96%);height:560px;background:linear-gradient(180deg,#071226,#071426);padding:18px;border-radius:12px;box-shadow:0 30px 80px rgba(2,6,23,0.7);position:relative}
+    .modal-card h3{margin:0;color:#cfe9ff}
+    .close-btn{position:absolute;top:14px;right:14px;background:none;border:1px solid rgba(255,255,255,0.04);color:var(--muted);padding:8px;border-radius:8px;cursor:pointer}
+
+    .alerts{position:fixed;top:22px;right:22px;display:flex;flex-direction:column;gap:12px;z-index:1200}
+    .alert{
+      min-width:240px;padding:12px 14px;border-radius:10px;font-weight:800;color:#071226;
+      transform:translateY(-8px);opacity:0;animation: slideIn .35s forwards;
+      box-shadow:0 10px 30px rgba(2,6,23,0.6)
+    }
+    .alert.success{background:linear-gradient(90deg,#bbf7d0,#86efac)}
+    .alert.error{background:linear-gradient(90deg,#fecaca,#fca5a5)}
+    @keyframes slideIn{to{transform:none;opacity:1}}
+
+    .ranking-card{background:var(--card);padding:14px;border-radius:10px;margin-top:0}
+    .ranking-tabs{display:flex;gap:10px;margin-bottom:10px}
+    .ranking-tab{padding:6px 10px;border-radius:6px;border:1px solid rgba(255,255,255,0.08);color:var(--muted);cursor:pointer;font-size:0.8rem}
+    .ranking-tab.active{background:var(--accent);color:white;border-color:var(--accent)}
+    .ranking-item{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px dashed rgba(255,255,255,0.02);font-size:0.9rem}
+
+    @media (max-width:900px){
+      .dashboard{grid-template-columns:1fr;gap:12px}
+      .right-col{order:2}
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1><span class="brand-dot"></span> 가상 미국주식 트레이더</h1>
+    <div style="display:flex;gap:14px;align-items:center">
+      <div id="user-info" style="display:flex;align-items:center;gap:10px">
+        <div id="user-name" style="font-weight:700">로그인 필요</div>
+        <button id="auth-btn" class="btn" style="background:var(--accent);padding:6px 12px;font-weight:600">로그인</button>
+      </div>
+
+      <div style="display:flex;gap:10px;">
+        <div id="user-usd-cash" style="text-align:right">
+            <div style="font-size:0.76rem;color:var(--muted)">보유 달러</div>
+            <div style="font-weight:900" id="usd-cash-val">$0.00</div>
+        </div>
+        <div id="user-krw-cash" style="text-align:right">
+            <div style="font-size:0.76rem;color:var(--muted)">보유 원화</div>
+            <div style="font-weight:900" id="krw-cash-val">₩0</div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <div class="dashboard">
+      <div class="left-col">
+        <div class="cards">
+          <div class="card" style="flex:1">
+            <h3>총 자산 (USD 환산)</h3>
+            <div class="value" id="total-assets">$0.00</div>
+          </div>
+          <div class="card" style="width:220px">
+            <h3>오늘 수익률</h3>
+            <div class="value" id="today-pl-rate">0.00%</div>
+          </div>
+          <div class="card" style="width:220px">
+            <h3>총 수익률</h3>
+            <div class="value" id="overall-pl-rate">0.00%</div>
+          </div>
+        </div>
+
+        <section>
+            <h2 style="margin:8px 0 12px;color:var(--muted)">포트폴리오 분석</h2>
+            <div class="card" style="padding:18px">
+                <div class="chart-tabs">
+                    <div class="chart-tab active" data-chart="assets">누적 자산 추이</div>
+                    <div class="chart-tab" data-chart="allocation-us">보유 종목 비중 (USD)</div>
+                    <div class="chart-tab" data-chart="allocation-kr">보유 종목 비중 (KRW)</div>
+                </div>
+                <div id="chart-assets" class="chart-container">
+                    <canvas id="assetChartCanvas" style="width:100%;height:100%"></canvas>
+                </div>
+                <div id="chart-allocation-us" class="chart-container" style="display:none">
+                    <canvas id="allocationChartUSCanvas" style="width:100%;height:100%"></canvas>
+                </div>
+                <div id="chart-allocation-kr" class="chart-container" style="display:none">
+                    <canvas id="allocationChartKRCanvas" style="width:100%;height:100%"></canvas>
+                </div>
+            </div>
+        </section>
+
+        <section>
+          <h2 style="margin:8px 0 12px;color:var(--muted)">관심 종목 (미국 주식)</h2>
+          <div class="stocks-grid" id="stocks-us"></div>
+        </section>
+        
+        <section>
+          <h2 style="margin:8px 0 12px;color:var(--muted)">관심 종목 (한국 주식)</h2>
+          <div class="stocks-grid" id="stocks-kr"></div>
+        </section>
+
+      </div>
+
+      <aside class="right-col">
+        <div class="card transactions">
+          <h3 style="margin-bottom:10px">최근 거래</h3>
+          <div id="transactions"></div>
+        </div>
+
+        <div class="ranking-card">
+          <h3 style="margin-bottom:8px;color:var(--muted)">트레이더 랭킹</h3>
+          <div class="ranking-tabs">
+            <div class="ranking-tab active" data-rank-type="overall">총 수익률</div>
+            <div class="ranking-tab" data-rank-type="today">오늘 수익률</div>
+          </div>
+          <div id="ranking-list">
+             <div style="color:var(--muted);text-align:center;padding:10px">랭킹 데이터 로딩 중...</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3 style="margin-bottom:8px;color:var(--muted)">관심 종목 추가/조회 (심볼 또는 종목명)</h3>
+          <div style="display:flex;gap:8px">
+            <input id="quick-symbol" placeholder="AAPL 또는 삼성전자" style="flex:1;padding:8px;border-radius:8px;background:var(--glass);border:none;color:inherit" />
+            <button class="btn" id="quick-lookup" style="background:linear-gradient(90deg,#7c3aed,#06b6d4)">조회</button>
+          </div>
+          <div id="lookup-result"></div>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <div class="modal" id="today-chart-modal">
+    <div class="modal-card">
+      <button class="close-btn" id="close-today-chart">✕</button>
+      <h3 id="today-chart-title">오늘의 상세 차트 (라인)</h3>
+      <div style="height:460px;margin-top:14px">
+        <canvas id="todayChartCanvas" style="width:100%;height:100%"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="chart-modal">
+    <div class="modal-card">
+      <button class="close-btn" id="close-chart">✕</button>
+      <h3 id="chart-title">주간 차트 (라인)</h3>
+      <div style="height:460px;margin-top:14px">
+        <canvas id="chartCanvas" style="width:100%;height:100%"></canvas>
+      </div>
+    </div>
+  </div>
+  
+  <div class="alerts" id="alerts"></div>
+
+  <script>
+    const API_BASE = ""; 
+    const stocksUSContainer = document.getElementById('stocks-us');
+    const stocksKRContainer = document.getElementById('stocks-kr');
+    
+    const transactionsEl = document.getElementById('transactions');
+    const totalAssetsEl = document.getElementById('total-assets');
+    const overallPLRateEl = document.getElementById('overall-pl-rate');
+    const alertsEl = document.getElementById('alerts');
+    const lookupResultEl = document.getElementById('lookup-result'); 
+    
+    const usdCashValEl = document.getElementById('usd-cash-val');
+    const krwCashValEl = document.getElementById('krw-cash-val');
+
+    const todayPLRateEl = document.getElementById('today-pl-rate');
+    const userNameEl = document.getElementById('user-name');
+    const authBtn = document.getElementById('auth-btn');
+    const rankingListEl = document.getElementById('ranking-list');
+    
+    let currentUserId = null; 
+
+    let portfolio = {};
+    let fullTransactions = [];
+    let currentPrices = {};
+    let watchlistSymbols = []; 
+    let myChart = null; 
+    let todayChart = null; 
+    let assetChart = null; 
+    let allocationChartUS = null;
+    let allocationChartKR = null;
+    let ws = null;
+    let reconnectTimer = null;
+    let dailySnapshot = []; 
+    
+    let usdCashBalance = 0; 
+    let krwCashBalance = 0; 
+
+    const COMMISSION_RATE = 0.001; 
+    const TAX_RATE = 0.22; 
+    
+    const chartModal = document.getElementById('chart-modal');
+    const chartTitle = document.getElementById('chart-title');
+    const chartCanvas = document.getElementById('chartCanvas');
+    document.getElementById('close-chart').addEventListener('click', ()=> chartModal.classList.remove('open'));
+    const todayChartModal = document.getElementById('today-chart-modal');
+    const todayChartTitle = document.getElementById('today-chart-title');
+    const todayChartCanvas = document.getElementById('todayChartCanvas');
+    document.getElementById('close-today-chart').addEventListener('click', ()=> todayChartModal.classList.remove('open'));
+
+
+    function showAlert(text, type='success', ttl=3800) {
+      const el = document.createElement('div');
+      el.className = `alert ${type === 'success' ? 'success' : 'error'}`;
+      el.textContent = text;
+      alertsEl.prepend(el);
+      setTimeout(()=> {
+        el.style.transition = 'opacity .45s, transform .45s';
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(-10px)';
+        setTimeout(()=> el.remove(), 450);
+      }, ttl);
+    }
+
+    function formatUSD(v){ 
+        if (v === null || v === undefined) return '-'; 
+        return '$' + Number(v).toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2}); 
+    }
+    function formatKRW(v){
+        if (v === null || v === undefined) return '-';
+        return '₩' + Math.round(Number(v)).toLocaleString(undefined, {minimumFractionDigits:0, maximumFractionDigits:0});
+    }
+    function formatCurrency(v, currency = 'USD') {
+        return currency === 'KRW' ? formatKRW(v) : formatUSD(v);
+    }
+
+    function formatPercent(v){ return (v === null || v === undefined) ? '-' : Number(v).toFixed(2) + '%'; }
+
+    function isKoreanStock(symbol) {
+        return symbol && symbol.length >= 7 && (symbol.endsWith('.KS') || symbol.endsWith('.KQ')) && /^\d{4,6}/.test(symbol.substring(0, symbol.indexOf('.')));
+    }
+    
+    function calculateTradeFees(symbol, type, quantity) {
+        if (!symbol) return { commission: 0, tax: 0, totalCost: 0, missingPrice: true };
+
+        const isKr = isKoreanStock(symbol);
+        const price = currentPrices[symbol] || 0;
+        const cashBalance = isKr ? krwCashBalance : usdCashBalance;
+        
+        if (!price || price === 0) return { commission: 0, tax: 0, totalCost: 0, missingPrice: true };
+
+        const gross = price * quantity;
+        const commission = gross * COMMISSION_RATE;
+        let tax = 0;
+        let totalCost = 0;
+        let currency = isKr ? 'KRW' : 'USD';
+
+        if (type === 'buy') {
+            totalCost = gross + commission;
+        } else if (type === 'sell') {
+            const held = portfolio[symbol];
+            if (held && held.averagePrice) {
+                const profit = (price - held.averagePrice) * quantity;
+                tax = profit > 0 ? profit * TAX_RATE : 0;
+            }
+            totalCost = gross - commission - tax; 
+        }
+        return { commission, tax, totalCost, currency, cashBalance };
+    }
+
+
+    function drawFinancialChart(canvasEl, labels, data, symbol, chartVarName) { 
+        let chartVar = (chartVarName === 'myChart') ? myChart : todayChart;
+        if (chartVar) { chartVar.destroy(); }
+        
+        const ctx = canvasEl.getContext('2d');
+        ctx.clearRect(0, 0, canvasEl.width, canvasEl.height);
+        ctx.fillStyle = 'var(--red)';
+        ctx.font = '16px Inter';
+        ctx.textAlign = 'center';
+        ctx.fillText(`캔들스틱 렌더링 오류로 인해 라인 차트로 대체됩니다.`, canvasEl.width / 2, canvasEl.height / 2);
+    }
+    
+    function drawLineChart(canvasEl, labels, data, symbol, chartVarName) {
+        let chartVar = (chartVarName === 'myChart') ? myChart : todayChart;
+        if (chartVar) { chartVar.destroy(); }
+        
+        const lineData = data.c.map(d => d === null ? NaN : d); 
+
+        const ctx = canvasEl.getContext('2d');
+        
+        chartVar = new Chart(ctx, {
+            type: 'line', 
+            data: {
+              labels: labels,
+              datasets: [{
+                label: `${symbol} 주가`,
+                data: lineData,
+                borderColor: 'rgba(124, 58, 237, 1)', 
+                tension: 0.2, 
+                pointRadius: 0,
+                borderWidth: 2
+              }]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              scales: {
+                x: {
+                    display: true,
+                    type: 'time',
+                    time: {
+                       unit: chartVarName === 'todayChart' ? 'minute' : 'day', 
+                       tooltipFormat: 'yyyy-MM-dd HH:mm',
+                       displayFormats: { 
+                           minute: 'HH:mm',
+                           hour: 'HH:mm',
+                           day: 'MM/dd' 
+                       }
+                    },
+                    ticks: { source: 'auto', maxRotation: 45, autoSkip: true }
+                },
+                y: { 
+                    beginAtZero: false,
+                    title: { display: true, text: '가격' }
+                }
+              },
+              plugins: { 
+                  legend: { display: false }
+              }
+            }
+        });
+
+        if (chartVarName === 'myChart') myChart = chartVar;
+        else todayChart = chartVar;
+    }
+    
+    function renderAssetChart() {
+        if (!dailySnapshot || dailySnapshot.length < 2) {
+            const container = document.getElementById('chart-assets');
+            container.innerHTML = '<div style="text-align:center;color:var(--muted);padding:20px">데이터 부족 (최소 2일 이상의 스냅샷 필요)</div>';
+            if(assetChart) { assetChart.destroy(); assetChart = null; }
+            return;
+        }
+        
+        const assetContainer = document.getElementById('chart-assets');
+        if (!assetContainer.querySelector('canvas')) {
+            assetContainer.innerHTML = '<canvas id="assetChartCanvas" style="width:100%;height:100%"></canvas>';
+        }
+
+        const labels = dailySnapshot.map(d => d.date);
+        const data = dailySnapshot.map(d => d.assets);
+        const initialInvestment = dailySnapshot[0].assets; 
+        
+        if (assetChart) { assetChart.destroy(); }
+        
+        const ctx = document.getElementById('assetChartCanvas').getContext('2d');
+        assetChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels,
+                datasets: [{
+                    label: '총 자산 ($)',
+                    data,
+                    borderWidth: 2,
+                    tension: 0.25,
+                    pointRadius: 3,
+                    borderColor: 'rgba(124,58,237,0.95)',
+                    backgroundColor: 'rgba(124,58,237,0.1)'
+                },
+                {
+                    label: '초기 투자금',
+                    data: labels.map(() => initialInvestment),
+                    borderColor: 'rgba(240,250,255,0.25)',
+                    borderWidth: 1,
+                    borderDash: [5, 5],
+                    pointRadius: 0,
+                }
+            ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    x: { 
+                        display: true,
+                        type: 'time',
+                        time: {
+                           unit: 'day',
+                           tooltipFormat: 'yyyy-MM-dd',
+                           displayFormats: { day: 'MM/dd' }
+                        },
+                    },
+                    y: { beginAtZero: false, title: {display:true, text:'총 자산 ($)'} }
+                },
+                plugins: { legend: { display: true } }
+            }
+        });
+    }
+
+    function renderAllocationChart() {
+        const portfolioItems = Object.values(portfolio).filter(p => p.quantity > 0 && p.marketValue > 0);
+        const usItems = portfolioItems.filter(p => !isKoreanStock(p.symbol));
+        const krItems = portfolioItems.filter(p => isKoreanStock(p.symbol));
+
+        renderSingleAllocationChart(usItems, 'allocationChartUS', 'allocationChartUSCanvas', 'chart-allocation-us');
+        renderSingleAllocationChart(krItems, 'allocationChartKR', 'allocationChartKRCanvas', 'chart-allocation-kr');
+    }
+
+    function renderSingleAllocationChart(items, chartVarName, canvasId, containerId) {
+        let chartVar = (chartVarName === 'allocationChartUS') ? allocationChartUS : allocationChartKR;
+        
+        const container = document.getElementById(containerId);
+
+        if (items.length === 0) {
+            container.innerHTML = `<div style="text-align:center;color:var(--muted);padding:20px">${chartVarName.includes('US') ? '미국 주식' : '한국 주식'} 보유 종목이 없습니다.</div>`;
+            if(chartVar) { chartVar.destroy(); chartVar = null; }
+            return;
+        }
+        
+        if (!container.querySelector('canvas')) {
+            container.innerHTML = `<canvas id="${canvasId}" style="width:100%;height:100%"></canvas>`;
+        }
+
+        const labels = items.map(p => p.symbol);
+        const data = items.map(p => p.marketValue);
+        const colors = items.map((_, i) => `hsl(${i * 60 * 1.618 % 360}, 70%, 55%)`);
+        
+        if (chartVar) { chartVar.destroy(); }
+        
+        const ctx = document.getElementById(canvasId).getContext('2d');
+        chartVar = new Chart(ctx, {
+            type: 'pie',
+            data: { labels, datasets: [{ data, backgroundColor: colors, hoverOffset: 4 }] },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { position: 'right', labels: { boxWidth: 10 } },
+                    title: { display: false }
+                }
+            }
+        });
+
+        if (chartVarName === 'allocationChartUS') allocationChartUS = chartVar;
+        else allocationChartKR = chartVar;
+    }
+
+    function renderTransactions() {
+      transactionsEl.innerHTML = '';
+      fullTransactions.forEach(tx => {
+        const priceText = formatCurrency(tx.price, tx.currency || 'USD'); 
+        const el = document.createElement('div');
+        el.className = 'tx';
+        el.innerHTML = `<div><strong>${tx.type}</strong> ${tx.symbol} ${tx.quantity}주</div><div style="text-align:right"><div>${priceText}</div><div style="font-size:12px;color:var(--muted)">${new Date(tx.timestamp).toLocaleString()}</div></div>`;
+        transactionsEl.appendChild(el);
+      });
+    }
+    
+    function updateStockDisplay(symbol, newPrice) {
+      const priceEl = document.getElementById(`price-${symbol}`); 
+      const changeEl = document.getElementById(`change-${symbol}`); 
+      const heldEl = document.getElementById(`held-${symbol}`); 
+      const isKr = isKoreanStock(symbol);
+      const currency = isKr ? 'KRW' : 'USD';
+
+      if (!priceEl) return;
+
+      const prev = Number(priceEl?.dataset?.val || 0);
+      
+      const cp = newPrice !== undefined ? newPrice : (currentPrices[symbol] || (portfolio[symbol] && portfolio[symbol].currentPrice) || 0);
+      currentPrices[symbol] = cp;
+
+      if (priceEl) {
+        priceEl.textContent = formatCurrency(cp, currency);
+        priceEl.dataset.val = cp;
+        if (prev && cp !== prev && cp > 0) {
+          priceEl.classList.remove('change-up','change-down');
+          priceEl.classList.add(cp > prev ? 'change-up' : 'change-down');
+        }
+      }
+
+      if (changeEl) {
+        const diff = prev ? cp - prev : 0;
+        const diffText = diff ? (diff > 0 ? `▲ ${formatCurrency(diff, currency)}` : `▼ ${formatCurrency(Math.abs(diff), currency)}`) : '';
+        changeEl.textContent = diffText;
+        changeEl.style.color = diff >= 0 ? 'var(--green)' : 'var(--red)';
+      }
+
+      if (heldEl) {
+        if (portfolio[symbol] && portfolio[symbol].quantity > 0) {
+          const p = portfolio[symbol];
+          heldEl.innerHTML = `보유: <strong>${p.quantity}주</strong> | 평단 ${formatCurrency(p.averagePrice, currency)} <span style="color:${p.profitLoss>=0 ? 'var(--green)':'var(--red)'}"> (${formatCurrency(p.profitLoss, currency)})</span> <br><small style="color:var(--muted)">수익률: ${formatPercent(p.profitLossRate)}</small>`;
+        } else {
+          heldEl.textContent = '보유: 없음';
+        }
+      }
+    }
+    
+    function updateTradeTooltips(symbol, type=null) {
+        const qty = parseInt(document.getElementById(`qty-${symbol}`)?.value || 1); 
+        const fees = calculateTradeFees(symbol, type, 1);
+        const sellFees = calculateTradeFees(symbol, 'sell', qty);
+        const buyFees = calculateTradeFees(symbol, 'buy', qty);
+        
+        const buyTooltip = document.getElementById(`buy-tooltip-${symbol}`); 
+        const sellTooltip = document.getElementById(`sell-tooltip-${symbol}`); 
+        
+        if (!buyTooltip || !sellTooltip) return; 
+
+        if (buyFees.missingPrice) {
+            buyTooltip.textContent = '시세 정보 없음';
+            sellTooltip.textContent = '시세 정보 없음';
+            return;
+        }
+
+        const cashField = fees.currency === 'KRW' ? '보유 원화' : '보유 달러';
+
+        if (buyFees.totalCost > fees.cashBalance) {
+            buyTooltip.innerHTML = `${cashField} 부족! (${formatCurrency(buyFees.totalCost, fees.currency)} 필요)<br>수수료: ${formatCurrency(buyFees.commission, fees.currency)}`;
+        } else {
+            buyTooltip.innerHTML = `총 비용: ${formatCurrency(buyFees.totalCost, fees.currency)}<br>수수료: ${formatCurrency(buyFees.commission, fees.currency)}`;
+        }
+
+        const held = portfolio[symbol] && portfolio[symbol].quantity >= qty;
+
+        if (held) {
+            sellTooltip.innerHTML = `예상 입금액: ${formatCurrency(sellFees.totalCost, sellFees.currency)}<br>수수료: ${formatCurrency(sellFees.commission, sellFees.currency)} | 세금: ${formatCurrency(sellFees.tax, sellFees.currency)}`;
+        } else {
+            sellTooltip.textContent = `보유 수량 부족 (${portfolio[symbol]?.quantity || 0}주 보유)`;
+        }
+    }
+
+    function createStockCard(symbol) {
+      const div = document.createElement('div');
+      div.className = 'stock';
+      div.id = `stock-${symbol}`;
+      
+      div.innerHTML = `
+        <button class="btn-remove" data-symbol="${symbol}">✕</button>
+        <div class="head">
+          <div>
+            <div class="symbol symbol-clickable" data-symbol="${symbol}">${symbol}</div>
+            <div class="held" id="held-${symbol}">보유: 없음</div>
+          </div>
+          <div style="text-align:right">
+            <div class="price" id="price-${symbol}">--</div>
+            <div style="font-size:12px;color:var(--muted)" id="change-${symbol}">&nbsp;</div>
+          </div>
+        </div>
+        
+        <div class="trade-row">
+          <input type="number" id="qty-${symbol}" min="1" value="1" />
+          <div class="buy-container">
+            <button class="btn btn-buy" id="buy-${symbol}">매수</button>
+            <div class="trade-tooltip" id="buy-tooltip-${symbol}"></div>
+          </div>
+          <div class="sell-container">
+            <button class="btn btn-sell" id="sell-${symbol}">매도</button>
+            <div class="trade-tooltip" id="sell-tooltip-${symbol}"></div>
+          </div>
+          <button class="btn btn-chart" data-chart-symbol="${symbol}">차트</button>
+        </div>
+        
+        <div class="quick-qty-row">
+          <button class="quick-qty-btn" data-symbol="${symbol}" data-rate="0.25" data-type="buy">매수 25%</button>
+          <button class="quick-qty-btn" data-symbol="${symbol}" data-rate="0.50" data-type="buy">매수 50%</button>
+          <button class="quick-qty-btn" data-symbol="${symbol}" data-rate="1.00" data-type="buy">매수 100%</button>
+        </div>
+        <div class="quick-qty-row">
+          <button class="quick-qty-btn" data-symbol="${symbol}" data-rate="0.25" data-type="sell">매도 25%</button>
+          <button class="quick-qty-btn" data-symbol="${symbol}" data-rate="0.50" data-type="sell">매도 50%</button>
+          <button class="quick-qty-btn" data-symbol="${symbol}" data-rate="1.00" data-type="sell">매도 100%</button>
+        </div>
+      `;
+      
+      const escapedSymbol = symbol.replace(/\./g, '\\.'); 
+      
+      const buyBtn = div.querySelector(`#buy-${escapedSymbol}`);
+      const sellBtn = div.querySelector(`#sell-${escapedSymbol}`);
+      const chartBtn = div.querySelector(`.btn-chart`); 
+      const removeBtn = div.querySelector(`.btn-remove`);
+      const symbolLink = div.querySelector(`.symbol-clickable`);
+      const qtyInput = div.querySelector(`#qty-${escapedSymbol}`); 
+
+      console.log(`[CREATE CARD] ${symbol}: buyBtn: ${!!buyBtn}, chartBtn: ${!!chartBtn}, symbolLink: ${!!symbolLink}`); 
+
+      if (chartBtn) {
+          chartBtn.addEventListener('click', (e) => showChart(e.target.dataset.chartSymbol));
+          console.log(`[LISTEN OK] ${symbol} '차트' button listener attached.`);
+      }
+      if (symbolLink) {
+          symbolLink.addEventListener('click', (e) => showTodayChart(e.target.dataset.symbol)); 
+          console.log(`[LISTEN OK] ${symbol} symbol link listener attached.`);
+      }
+      
+      if (buyBtn) {
+          buyBtn.addEventListener('click', () => handleTrade(symbol, 'buy'));
+          buyBtn.addEventListener('mouseenter', () => {
+              try { updateTradeTooltips(symbol, 'buy'); } catch (e) { }
+          });
+      }
+      if (sellBtn) {
+          sellBtn.addEventListener('click', () => handleTrade(symbol, 'sell'));
+          sellBtn.addEventListener('mouseenter', () => {
+               try { updateTradeTooltips(symbol, 'sell'); } catch (e) { }
+          });
+      }
+      if (removeBtn) {
+          removeBtn.addEventListener('click', () => handleRemoveWatchlist(symbol));
+      }
+      if (qtyInput) { 
+          qtyInput.addEventListener('input', () => updateTradeTooltips(symbol));
+      }
+      
+      div.querySelectorAll('.quick-qty-btn').forEach(button => {
+          button.addEventListener('click', (e) => {
+              try {
+                  const symbol = e.target.dataset.symbol;
+                  const rate = parseFloat(e.target.dataset.rate);
+                  const type = e.target.dataset.type;
+                  handleQuickQty(symbol, rate, type);
+              } catch (err) {
+                  console.error(`[QUICK QTY ERROR] Failed for ${symbol}:`, err);
+              }
+          });
+      });
+      
+      return div;
+    }
+
+    
+    function handleQuickQty(symbol, rate, type) {
+        const qtyInput = document.getElementById(`qty-${symbol}`); 
+        const fees = calculateTradeFees(symbol, type, 1); 
+        const price = currentPrices[symbol] || 0;
+        let calculatedQty = 0;
+
+        if (price === 0) {
+            showAlert('시세 정보가 없어 수량을 계산할 수 없습니다.', 'error');
+            return;
+        }
+
+        if (type === 'buy') {
+            const availableCash = fees.cashBalance * rate;
+            const costPerShare = price * (1 + COMMISSION_RATE);
+            calculatedQty = Math.floor(availableCash / costPerShare);
+            
+            if (calculatedQty === 0 && rate > 0) {
+                showAlert(`매수 ${Math.round(rate * 100)}%는 ${fees.currency} 현금 부족으로 최소 1주도 매수할 수 없습니다.`, 'error');
+            }
+
+        } else if (type === 'sell') {
+            const heldQty = portfolio[symbol]?.quantity || 0;
+            calculatedQty = Math.floor(heldQty * rate);
+            
+            if (calculatedQty === 0 && heldQty > 0) {
+                 showAlert(`매도 ${Math.round(rate * 100)}%는 최소 1주도 매도할 수 없습니다 (보유 수량: ${heldQty}주)`, 'error');
+            }
+        }
+
+        qtyInput.value = Math.max(1, calculatedQty);
+        updateTradeTooltips(symbol);
+    }
+
+    async function handleTrade(symbol, type) {
+      console.log(`[HANDLE TRADE] Starting trade for ${symbol}, type ${type}`);
+      if (!currentUserId) {
+        console.log(`[HANDLE TRADE] FAILED: Not logged in.`);
+        return showAlert('로그인 후 이용해 주세요.', 'error');
+      }
+      
+      const price = currentPrices[symbol];
+      if (!price || price === 0) {
+        console.log(`[HANDLE TRADE] WARN: Price is 0 or undefined for ${symbol}. Current Price: ${price}`); 
+      }
+      
+      const qtyInput = document.getElementById(`qty-${symbol}`); 
+      
+      if (!qtyInput) {
+        console.error(`[HANDLE TRADE] FAILED: Quantity input element not found for ${symbol}. ID: qty-${symbol}`);
+        return showAlert('수량 입력 요소를 찾을 수 없습니다.', 'error');
+      }
+      
+      const qty = parseInt(qtyInput.value);
+      if (!qty || qty <= 0) { 
+        showAlert('수량을 정확히 입력하세요', 'error'); 
+        console.log(`[HANDLE TRADE] FAILED: Invalid quantity: ${qty}`);
+        return; 
+      }
+
+      const fees = calculateTradeFees(symbol, type, qty);
+      
+      console.log(`[CLIENT CHECK] ${symbol} ${type.toUpperCase()} - Price: ${price} | Qty: ${qty}`);
+      console.log(`[CLIENT CHECK] Fees: Comm: ${fees.commission}, Tax: ${fees.tax}, Total Cost: ${fees.totalCost} ${fees.currency}`);
+      console.log(`[CLIENT CHECK] Cash: ${fees.cashBalance} ${fees.currency}`);
+      
+      if (type === 'buy' && fees.cashBalance < fees.totalCost) {
+        showAlert(`매수 실패: ${fees.currency} 현금이 부족합니다. ${formatCurrency(fees.totalCost - fees.cashBalance, fees.currency)} 부족`, 'error');
+        console.log(`[HANDLE TRADE] FAILED: Insufficient ${fees.currency} Cash. Needed: ${fees.totalCost}, Has: ${fees.cashBalance}`);
+        return;
+      }
+
+      if (type === 'sell' && (!portfolio[symbol] || portfolio[symbol].quantity < qty)) {
+        showAlert(`매도 실패: ${symbol} 보유 수량(${portfolio[symbol]?.quantity || 0}주)이 부족합니다.`, 'error');
+        console.log(`[HANDLE TRADE] FAILED: Insufficient Holdings for ${symbol}. Needed: ${qty}, Has: ${portfolio[symbol]?.quantity || 0}`);
+        return;
+      }
+      
+      console.log(`[HANDLE TRADE] Sending API request to /api/${type} for ${symbol} qty ${qty}`);
+
+      try {
+        const res = await fetch(`${API_BASE}/api/${type}`, {
+          method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({symbol, quantity: qty, userId: currentUserId})
+        });
+        
+        console.log(`[SERVER RESPONSE] Status: ${res.status}, StatusText: ${res.statusText}`);
+        
+        const json = await res.json();
+        if (res.ok) {
+          showAlert(json.message || `${symbol} ${type} 완료`, 'success');
+          await updatePortfolio();
+          updateTradeTooltips(symbol); 
+        } else {
+          console.error(`[SERVER ERROR] Trade failed. Message: ${json.message || 'No message provided'}`);
+          showAlert(json.message || '거래 실패', 'error');
+        }
+      } catch (e) {
+        console.error("서버 통신 실패 (Fatal Error):", e);
+        showAlert('서버 통신 실패', 'error');
+      }
+    }
+
+    async function handleAddWatchlist(symbol) {
+        if (!currentUserId) return showAlert('로그인 후 이용해 주세요.', 'error');
+        
+        try {
+            const res = await fetch(`${API_BASE}/api/watchlist/add`, {
+                method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({symbol, userId: currentUserId})
+            });
+            const json = await res.json();
+            if (res.ok) {
+                showAlert(json.message, 'success');
+                lookupResultEl.innerHTML = ''; 
+                document.getElementById('quick-symbol').value = ''; 
+                await updateWatchlist(); 
+            } else {
+                showAlert(json.message || '관심 종목 추가 실패', 'error');
+            }
+        } catch (e) {
+            showAlert('서버 통신 실패', 'error');
+        }
+    }
+
+    async function handleRemoveWatchlist(symbol) {
+        if (!currentUserId) return showAlert('로그인 후 이용해 주세요.', 'error');
+        if (!confirm(`${symbol}을(를) 관심 종목에서 제거하시겠습니까?`)) return;
+
+        try {
+            const res = await fetch(`${API_BASE}/api/watchlist/remove`, {
+                method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({symbol, userId: currentUserId})
+            });
+            const json = await res.json();
+            if (res.ok) {
+                showAlert(json.message, 'success');
+                await updateWatchlist(); 
+            } else {
+                showAlert(json.message || '관심 종목 제거 실패', 'error');
+            }
+        } catch (e) {
+            showAlert('서버 통신 실패', 'error');
+        }
+    }
+    
+    async function showChart(symbol) {
+      chartTitle.textContent = `${symbol} 주간 차트 (라인)`;
+      chartModal.classList.add('open');
+
+      try {
+        const res = await fetch(`${API_BASE}/api/history/${symbol}`);
+        if (!res.ok) throw new Error('차트 로드 실패');
+        const json = await res.json();
+        
+        if (json.s !== 'ok' || !json.c || json.c.length === 0) { 
+            showAlert('주간 차트 데이터 부족', 'error'); 
+            return; 
+        }
+
+        drawLineChart(chartCanvas, json.t, {o: json.o, h: json.h, l: json.l, c: json.c}, symbol, 'myChart');
+      } catch (e) {
+        console.error('주간 차트 오류', e);
+        showAlert('주간 차트 로드 실패', 'error');
+      }
+    }
+
+    async function showTodayChart(symbol) {
+        console.log(`[CHART DEBUG] showTodayChart START for ${symbol}`); 
+
+        todayChartTitle.textContent = `${symbol} 오늘의 상세 차트 (라인)`;
+        todayChartModal.classList.add('open');
+        
+        await new Promise(resolve => setTimeout(resolve, 50)); 
+        
+        console.log(`[CHART DEBUG] Modal should be open for ${symbol}`);
+
+        try {
+            const res = await fetch(`${API_BASE}/api/today_history/${symbol}`); 
+            console.log(`[CHART DEBUG] Fetch response status: ${res.status}`);
+            
+            if (!res.ok) throw new Error('차트 로드 실패');
+            const json = await res.json();
+            
+            console.log(`[CHART DEBUG] Fetch successful for ${symbol}. Data status: ${json.s}`);
+            
+            if (json.s !== 'ok' || !json.c || json.c.length === 0) { 
+                const ctx = todayChartCanvas.getContext('2d');
+                ctx.clearRect(0, 0, todayChartCanvas.width, todayChartCanvas.height);
+                ctx.fillStyle = 'var(--muted)';
+                ctx.font = '16px Inter';
+                ctx.textAlign = 'center';
+                ctx.fillText('오늘자 차트 데이터가 부족합니다.', todayChartCanvas.width / 2, todayChartCanvas.height / 2);
+                showAlert('오늘자 차트 데이터 부족', 'error'); 
+                
+                console.log(`[CHART DEBUG] Data is insufficient or status not OK.`);
+                return; 
+            }
+            
+            console.log(`[CHART DEBUG] Data ready. Attempting to draw financial chart.`);
+            
+            drawLineChart(todayChartCanvas, json.t, {o: json.o, h: json.h, l: json.l, c: json.c}, symbol, 'todayChart'); 
+            
+        } catch (e) {
+            console.error('오늘자 차트 오류', e);
+            showAlert('오늘자 차트 로드 실패', 'error');
+        }
+    }
+
+    async function handleLookup() {
+        const input = document.getElementById('quick-symbol');
+        const symbolOrName = input.value.trim().toUpperCase(); 
+        lookupResultEl.innerHTML = '';
+        
+        if (!symbolOrName) return showAlert('심볼이나 종목명을 입력하세요', 'error');
+        
+        document.getElementById('quick-lookup').disabled = true;
+
+        try {
+            const res = await fetch(`${API_BASE}/api/lookup/${symbolOrName}`);
+            const json = await res.json();
+            
+            if (res.ok) {
+                const finalSymbol = json.symbol; 
+                const currency = json.currency || 'USD';
+                
+                if (watchlistSymbols.includes(finalSymbol)) {
+                    return showAlert(`${finalSymbol}은 이미 관심 종목에 있습니다.`, 'error');
+                }
+                
+                const resultDiv = document.createElement('div');
+                resultDiv.className = 'lookup-result';
+                resultDiv.innerHTML = `
+                    <h4>${json.name} (${json.symbol})</h4>
+                    <div style="font-size:1.1rem;font-weight:700">현재가: ${formatCurrency(json.price, currency)}</div>
+                    <button class="btn btn-buy" style="margin-top:10px;padding:8px 18px" id="add-to-watchlist-${finalSymbol}">관심 종목에 추가</button>
+                `;
+                lookupResultEl.appendChild(resultDiv);
+                
+                document.getElementById(`add-to-watchlist-${finalSymbol}`).addEventListener('click', () => handleAddWatchlist(finalSymbol));
+            } else {
+                showAlert(json.message || `${symbolOrName} 조회 실패`, 'error');
+            }
+        } catch (e) {
+            showAlert('서버 통신 실패', 'error');
+        } finally {
+            document.getElementById('quick-lookup').disabled = false;
+        }
+    }
+
+    let currentRankingType = 'overall';
+    function renderRankingList(rankings) {
+        const data = rankings[currentRankingType] || [];
+        rankingListEl.innerHTML = '';
+
+        if (data.length === 0) {
+            rankingListEl.innerHTML = `<div style="color:var(--muted);text-align:center;padding:10px">데이터가 없습니다.</div>`;
+            return;
+        }
+
+        data.slice(0, 10).forEach((item, index) => {
+            const rankEl = document.createElement('div');
+            rankEl.className = 'ranking-item';
+            const rate = currentRankingType === 'overall' ? item.overallProfitLossRate : item.todayProfitLossRate;
+            
+            rankEl.innerHTML = `
+                <div><strong>${index + 1}위</strong> ${item.username}</div>
+                <div style="color:${rate >= 0 ? 'var(--green)' : 'var(--red)'}">${formatPercent(rate)}</div>
+            `;
+            rankingListEl.appendChild(rankEl);
+        });
+    }
+
+
+    function initWS() {
+      try {
+        ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
+      } catch (e) {
+        console.error("WS init failed", e);
+        return;
+      }
+      
+      ws.onopen = () => {
+        console.log('WebSocket 연결됨');
+        showAlert('실시간 시세 연결됨', 'success');
+        if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+      };
+      ws.onmessage = (evt) => {
+        try {
+          const d = JSON.parse(evt.data);
+          const symbol = d.s || d.symbol;
+          const price = d.p || d.price;
+          if (symbol && price !== undefined && !isKoreanStock(symbol)) {
+            currentPrices[symbol] = price;
+            updateStockDisplay(symbol, price);
+            updateTradeTooltips(symbol); 
+          }
+        } catch (e) { }
+      };
+
+      ws.onclose = () => {
+        console.log('WebSocket 연결 끊김 — 재시도 중...');
+        if (!reconnectTimer) reconnectTimer = setTimeout(() => {
+             showAlert('실시간 시세 연결 끊김 — 재연결 시도...', 'error');
+             initWS();
+        }, 3000);
+      };
+
+      ws.onerror = (err) => {
+        console.error('WS error', err);
+        try { ws.close(); } catch {}
+      };
+    }
+    
+    async function fetchAndRenderRanking() {
+        try {
+            const res = await fetch(`${API_BASE}/api/ranking`);
+            if (!res.ok) throw new Error('랭킹 로드 실패');
+            const rankings = await res.json();
+            renderRankingList(rankings);
+        } catch(e) {
+            rankingListEl.innerHTML = `<div style="color:var(--red);text-align:center;padding:10px">랭킹 로드 실패</div>`;
+        }
+    }
+
+    async function updateWatchlist() {
+        if (!currentUserId) return;
+        
+        try {
+            const res = await fetch(`${API_BASE}/api/watchlist?userId=${currentUserId}`);
+            if (!res.ok) throw new Error('관심 종목 로드 실패');
+            const data = await res.json();
+            
+            stocksUSContainer.innerHTML = '';
+            stocksKRContainer.innerHTML = '';
+            
+            watchlistSymbols = data.map(item => item.symbol); 
+            
+            data.forEach(item => {
+                currentPrices[item.symbol] = item.currentPrice; 
+            });
+
+            watchlistSymbols.forEach(sym => {
+                const isKr = isKoreanStock(sym);
+                const container = isKr ? stocksKRContainer : stocksUSContainer;
+                container.appendChild(createStockCard(sym)); 
+                updateStockDisplay(sym, currentPrices[sym]);
+            });
+
+        } catch (e) {
+            console.error("관심 종목 로드 에러:", e);
+        }
+    }
+
+    async function updatePortfolio() {
+        if (!currentUserId) return;
+
+        try {
+            const res = await fetch(`${API_BASE}/api/portfolio?userId=${currentUserId}`);
+            if (!res.ok) throw new Error('포트폴리오 로드 실패');
+            const data = await res.json();
+
+            usdCashBalance = data.user.usdCash; 
+            krwCashBalance = data.user.krwCash; 
+            usdCashValEl.textContent = formatUSD(usdCashBalance);
+            krwCashValEl.textContent = formatKRW(krwCashBalance);
+
+            totalAssetsEl.textContent = formatUSD(data.user.totalAssets);
+            overallPLRateEl.textContent = formatPercent(data.user.overallProfitLossRate);
+            overallPLRateEl.style.color = data.user.overallProfitLossRate >= 0 ? 'var(--green)' : 'var(--red)';
+            
+            todayPLRateEl.textContent = formatPercent(data.user.todayProfitLossRate || 0);
+            todayPLRateEl.style.color = (data.user.todayProfitLossRate || 0) >= 0 ? 'var(--green)' : 'var(--red)';
+            
+            portfolio = {};
+            data.portfolio.forEach(p => {
+                portfolio[p.symbol] = p;
+                if (!currentPrices[p.symbol] || currentPrices[p.symbol] === 0) {
+                    currentPrices[p.symbol] = p.currentPrice;
+                }
+            });
+            fullTransactions = data.transactions || [];
+            dailySnapshot = data.dailySnapshot || []; 
+            
+            renderTransactions(); 
+            watchlistSymbols.forEach(sym => updateStockDisplay(sym)); 
+
+            renderAssetChart();
+            renderAllocationChart();
+            
+        } catch (e) {
+            console.error("포트폴리오 로드 에러:", e);
+        }
+    }
+    
+    
+    function handleLogout() {
+        currentUserId = null;
+        localStorage.removeItem('userId');
+        localStorage.removeItem('username');
+        window.location.href = '/login.html';
+    }
+    
+    function initUI() {
+        currentUserId = localStorage.getItem('userId');
+        const storedUsername = localStorage.getItem('username');
+        
+        if (currentUserId) {
+            userNameEl.textContent = storedUsername || currentUserId;
+            authBtn.textContent = '로그아웃';
+            
+            updateWatchlist(); 
+            updatePortfolio(); 
+            fetchAndRenderRanking(); 
+            initWS();
+            setInterval(updatePortfolio, 5000); 
+            setInterval(fetchAndRenderRanking, 15000);
+            
+        } else {
+            window.location.href = '/login.html';
+            return;
+        }
+    }
+
+    authBtn.addEventListener('click', () => {
+        if (currentUserId) handleLogout();
+        else {
+            window.location.href = '/login.html'; 
+        }
+    });
+
+    document.querySelectorAll('.chart-tab').forEach(tab => {
+        tab.addEventListener('click', function() {
+            document.querySelectorAll('.chart-tab').forEach(t => t.classList.remove('active'));
+            this.classList.add('active');
+            
+            document.getElementById('chart-assets').style.display = 'none';
+            document.getElementById('chart-allocation-us').style.display = 'none';
+            document.getElementById('chart-allocation-kr').style.display = 'none';
+
+            document.getElementById(`chart-${this.dataset.chart}`).style.display = 'block';
+        });
+    });
+
+    document.querySelectorAll('.ranking-tab').forEach(tab => {
+        tab.addEventListener('click', function() {
+            document.querySelectorAll('.ranking-tab').forEach(t => t.classList.remove('active'));
+            this.classList.add('active');
+            currentRankingType = this.dataset.rankType;
+            fetchAndRenderRanking();
+        });
+    });
+
+    document.getElementById('quick-lookup').addEventListener('click', handleLookup);
+
+    window.onload = function() {
+        const userId = localStorage.getItem('userId');
+        
+        if (!userId) {
+            if (window.location.pathname !== '/login.html') {
+                 window.location.href = '/login.html';
+            }
+        } else {
+            initUI();
+        }
+    };
+  </script>
+</body>
+</html>
